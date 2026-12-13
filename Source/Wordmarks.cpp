@@ -35,8 +35,6 @@ namespace Wordmarks
         Object* ImportBuffer = nullptr;
         Object* SetResource = nullptr;
         Object* Brush = nullptr;
-        Object* StringLibrary = nullptr;
-        Object* ConvertName = nullptr;
 
         struct Symbol
         {
@@ -52,9 +50,7 @@ namespace Wordmarks
             {L"Default__KismetRenderingLibrary", L"KismetRenderingLibrary", nullptr, RenderingLibrary},
             {L"ImportBufferAsTexture2D", L"Function", L"KismetRenderingLibrary", ImportBuffer},
             {L"SetBrushResourceObject", L"Function", L"Image", SetResource},
-            {L"SlateBrush", L"ScriptStruct", nullptr, Brush},
-            {L"Default__KismetStringLibrary", L"KismetStringLibrary", nullptr, StringLibrary},
-            {L"Conv_StringToName", L"Function", L"KismetStringLibrary", ConvertName}
+            {L"SlateBrush", L"ScriptStruct", nullptr, Brush}
         };
 
         bool Discover(Object* Instance)
@@ -89,27 +85,10 @@ namespace Wordmarks
                 FieldOffset(ImportBuffer, L"WorldContextObject", 8) != 0 ||
                 FieldOffset(ImportBuffer, L"Buffer", 16) != 8 ||
                 FieldOffset(ImportBuffer, L"ReturnValue", 8) != 24 ||
-                FieldOffset(SetResource, L"ResourceObject", 8) != 0 ||
-                FieldOffset(ConvertName, L"InString", 16) != 0 ||
-                FieldOffset(ConvertName, L"ReturnValue", 8) != 16)
+                FieldOffset(SetResource, L"ResourceObject", 8) != 0)
                 return false;
 
-            for (auto& Entry : Logos)
-            {
-                wchar_t Text[64]{};
-                wcscpy_s(Text, Entry.TextureName);
-                const auto Length = static_cast<int32_t>(std::wcslen(Text) + 1);
-                struct
-                {
-                    String Input;
-                    Name Result;
-                } Parameters{{Text, Length, Length}, {}};
-
-                Invoke(StringLibrary, ConvertName, &Parameters);
-                if (!Parameters.Result.Index)
-                    return false;
-                Entry.Identifier = Parameters.Result;
-            }
+            OutputDebugStringW(L"[LogoReplacer] UI ready.\n");
             return true;
         }
 
@@ -139,6 +118,8 @@ namespace Wordmarks
                 KeepAlive(Parameters.Result);
                 Entry.Texture = Parameters.Result;
             }
+            else
+                OutputDebugStringW(L"[LogoReplacer] Texture import failed.\n");
             return Entry.Texture;
         }
 
@@ -148,17 +129,24 @@ namespace Wordmarks
             if (!Image || (Image->Flags & ExcludedFlags) || !IsA(Image, ImageClass))
                 return;
 
-            auto Resource = *reinterpret_cast<Object**>(reinterpret_cast<uint8_t*>(Image) + BrushOffset + ResourceOffset);
-            if (!Resource || !Resource->Outer)
+            auto& Resource = *reinterpret_cast<Object**>(reinterpret_cast<uint8_t*>(Image) + BrushOffset + ResourceOffset);
+            if (!Resource || !Resource->Outer || !IsA(Resource, TextureClass))
                 return;
 
             for (auto& Entry : Logos)
             {
-                if (Resource->ObjectName == Entry.Identifier && IsA(Resource, TextureClass) &&
+                if (!Entry.Identifier.Index && NameIs(Resource->ObjectName, Entry.TextureName))
+                    Entry.Identifier = Resource->ObjectName;
+
+                if (Entry.Identifier.Index && Resource->ObjectName == Entry.Identifier &&
                     NameIs(Resource->Outer->ObjectName, Entry.Package))
                 {
                     if (auto Texture = Import(Entry, Image))
+                    {
                         Invoke(Image, SetResource, &Texture);
+                        if (Resource == Texture)
+                            OutputDebugStringW(L"[LogoReplacer] Wordmark replaced.\n");
+                    }
                     return;
                 }
             }
@@ -173,7 +161,7 @@ namespace Wordmarks
         if (Cursor >= Count)
             Cursor = 0;
 
-        const auto End = std::min(Count, Cursor + (Ready ? 16384 : 4096));
+        const auto End = std::min(Count, Cursor + 16384);
         while (Cursor < End)
         {
             auto Instance = ObjectAt(Cursor++);
