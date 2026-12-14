@@ -34,6 +34,7 @@ namespace
     DWORD ThreadId = 0;
     int Imports = 0;
     int Installations = 0;
+    int Passes = 0;
 }
 
 namespace Redirect
@@ -83,12 +84,19 @@ namespace Engine
 
     int32_t ObjectCount()
     {
-        return 9;
+        ++Passes;
+        return 16386;
     }
 
     Object* ObjectAt(int32_t Index)
     {
-        return Index < 6 ? &Objects[Index + 5] : &Images[Index - 6].Instance;
+        if (Index < 6)
+            return &Objects[Index + 5];
+        if (Index == 6)
+            return &Images[0].Instance;
+        if (Index >= 16384)
+            return &Images[Index - 16383].Instance;
+        return nullptr;
     }
 
     String ReadName(Name Value)
@@ -148,7 +156,7 @@ namespace Engine
 
 extern "C" __declspec(dllexport) BOOL WINAPI CheckWordmarks(DWORD Owner)
 {
-    return Owner == ThreadId && Installations == 1 && Imports == 2 &&
+    return Owner == ThreadId && Installations == 1 && Imports == 2 && Passes == 3 &&
         Images[0].Resource == &Imported[0] && Images[1].Resource == &Imported[1] &&
         Images[2].Resource == &Objects[11];
 }

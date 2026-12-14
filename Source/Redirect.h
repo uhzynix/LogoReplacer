@@ -1,14 +1,25 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Redirect
 {
     inline constexpr std::wstring_view Backend = L"http://127.0.0.1:3551";
 
-    inline std::wstring Resolve(std::wstring_view Url)
+    inline std::vector<std::function<void()>> LateInitCallbacks;
+
+    inline void RegisterLateInit(std::function<void()> Callback)
     {
+        LateInitCallbacks.push_back(std::move(Callback));
+    }
+
+    inline std::wstring Resolve(std::wstring_view Url, bool& OutIsAuthRequest)
+    {
+        OutIsAuthRequest = false;
+
         if (Url.size() > 16384 || Url.find_first_of(L"\\ \t\r\n") != Url.npos || Url.find(L'\0') != Url.npos)
             return {};
 
@@ -43,10 +54,6 @@ namespace Redirect
             L"ol.epicgames.com", L"ol.epicgames.net", L"on.epicgames.com", L"game-social.epicgames.com",
             L"ak.epicgames.com", L"epicgames.dev", L"superawesome.com"
         };
-        constexpr std::wstring_view Routes[] = {
-            L"/content/api/pages", L"/fortnite/api/v2/versioncheck",
-            L"/fortnite/api/cloudstorage/system", L"/fortnite/api/calendar/v1/timeline"
-        };
 
         const auto Suffix = Url.substr(End);
         const auto Path = Suffix.substr(0, Suffix.find_first_of(L"?#"));
@@ -58,11 +65,18 @@ namespace Redirect
             if (!Host.ends_with(Domain) || (Host != Domain && Host[Host.size() - Domain.size() - 1] != L'.'))
                 continue;
 
-            for (auto Route : Routes)
-                if (Path.starts_with(Route) && (Path == Route || Path[Route.size()] == L'/'))
-                    return std::wstring(Backend).append(Suffix);
+            if (Path.starts_with(L"/account/api/oauth/token") || Path.starts_with(L"/fortnite/api/calendar/v1/timeline"))
+                OutIsAuthRequest = true;
+
+            return std::wstring(Backend).append(Suffix);
         }
         return {};
+    }
+
+    inline std::wstring Resolve(std::wstring_view Url)
+    {
+        bool Ignored = false;
+        return Resolve(Url, Ignored);
     }
 
     bool Install();

@@ -2,5 +2,7 @@
 
 namespace Wordmarks
 {
-    bool Update();
+    enum class Status { Searching, Complete, Unsupported };
+
+    Status Update();
 }

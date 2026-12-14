@@ -123,15 +123,15 @@ namespace Wordmarks
             return Entry.Texture;
         }
 
-        void Replace(Object* Image)
+        bool Replace(Object* Image)
         {
             constexpr int32_t ExcludedFlags = 0x10 | 0x20 | 0x400 | 0x1000 | 0x8000 | 0x10000;
             if (!Image || (Image->Flags & ExcludedFlags) || !IsA(Image, ImageClass))
-                return;
+                return false;
 
             auto& Resource = *reinterpret_cast<Object**>(reinterpret_cast<uint8_t*>(Image) + BrushOffset + ResourceOffset);
-            if (!Resource || !Resource->Outer || !IsA(Resource, TextureClass))
-                return;
+            if (!Resource || (Resource->Flags & ExcludedFlags) || !Resource->Outer || !IsA(Resource, TextureClass))
+                return false;
 
             for (auto& Entry : Logos)
             {
@@ -144,36 +144,45 @@ namespace Wordmarks
                     if (auto Texture = Import(Entry, Image))
                     {
                         Invoke(Image, SetResource, &Texture);
-                        if (Resource == Texture)
-                            OutputDebugStringW(L"[LogoReplacer] Wordmark replaced.\n");
+                        return Resource == Texture;
                     }
-                    return;
+                    return false;
                 }
             }
+            return false;
         }
     }
 
-    bool Update()
+    Status Update()
     {
         static int32_t Cursor = 0;
+        static int32_t PassEnd = 0;
+        static bool Replaced = false;
         static bool Ready = false;
         const auto Count = ObjectCount();
-        if (Cursor >= Count)
-            Cursor = 0;
+        if (Cursor == 0)
+            PassEnd = Count;
+        PassEnd = std::min(PassEnd, Count);
 
-        const auto End = std::min(Count, Cursor + 16384);
+        const auto End = std::min(PassEnd, Cursor + 65536);
         while (Cursor < End)
         {
             auto Instance = ObjectAt(Cursor++);
             if (Ready)
-                Replace(Instance);
+                Replaced |= Replace(Instance);
             else if (Discover(Instance))
             {
                 Ready = Prepare();
                 Cursor = 0;
-                return Ready;
+                return Ready ? Status::Searching : Status::Unsupported;
             }
         }
-        return true;
+        if (Cursor >= PassEnd)
+        {
+            if (Replaced)
+                return Status::Complete;
+            Cursor = 0;
+        }
+        return Status::Searching;
     }
 }

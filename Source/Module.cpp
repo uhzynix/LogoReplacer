@@ -1,3 +1,4 @@
+#include "Diagnostics.h"
 #include "Engine.h"
 #include "Redirect.h"
 #include "Wordmarks.h"
@@ -9,6 +10,7 @@ namespace
 {
     std::atomic<bool> Initialized = false;
     bool Updating = false;
+    bool Stopped = false;
     bool Started = false;
 
     bool Update()
@@ -19,34 +21,39 @@ namespace
         if (!Started)
         {
             Started = true;
-            if (!Redirect::Install())
-                OutputDebugStringW(L"[LogoReplacer] Redirect unavailable.\n");
+            Diagnostics::Record(Redirect::Install() ? "Content redirect active" : "Content redirect unavailable");
         }
 
-        if (!Wordmarks::Update())
-        {
-            OutputDebugStringW(L"[LogoReplacer] Unsupported UI layout.\n");
+        static const auto Deadline = GetTickCount64() + 120000;
+        if (GetTickCount64() >= Deadline)
             return false;
-        }
-        return true;
+
+        const auto Result = Wordmarks::Update();
+        if (Result == Wordmarks::Status::Searching)
+            return true;
+
+        Diagnostics::Record(Result == Wordmarks::Status::Complete
+            ? "Wordmarks replaced. UI scan stopped" : "Unsupported UI layout");
+        return false;
     }
 
     void CALLBACK Tick(HWND Window, UINT, UINT_PTR Timer, DWORD)
     {
-        if (Updating)
+        if (Updating || Stopped)
             return;
 
         Updating = true;
         __try
         {
-            if (!Update())
-                KillTimer(Window, Timer);
+            Stopped = !Update();
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
-            KillTimer(Window, Timer);
-            OutputDebugStringW(L"[LogoReplacer] Stopped UI updates after a runtime error.\n");
+            Stopped = true;
+            Diagnostics::Record("UI updates stopped after a runtime error");
         }
+        if (Stopped)
+            KillTimer(Window, Timer);
         Updating = false;
     }
 
@@ -79,9 +86,9 @@ namespace
         {
             HWND Window{};
             EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&Window));
-            if (Window && SetTimer(Window, reinterpret_cast<UINT_PTR>(&Tick), 50, Tick))
+            if (Window && SetTimer(Window, reinterpret_cast<UINT_PTR>(&Tick), 16, Tick))
             {
-                OutputDebugStringW(L"[LogoReplacer] Game window timer started.\n");
+                Diagnostics::Record("Game window timer started");
                 return 0;
             }
             Sleep(100);

@@ -30,6 +30,15 @@ int main()
         Sleep(5);
     }
     assert(Check(GetCurrentThreadId()));
+    const auto SettleUntil = GetTickCount64() + 300;
+    while (GetTickCount64() < SettleUntil)
+    {
+        MSG Message{};
+        while (PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
+            DispatchMessageW(&Message);
+        Sleep(5);
+    }
+    assert(Check(GetCurrentThreadId()));
     DestroyWindow(Window);
     std::puts("Automatic startup and both wordmark replacements passed.");
 }

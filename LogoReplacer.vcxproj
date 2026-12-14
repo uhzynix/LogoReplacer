@@ -47,6 +47,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Source\Diagnostics.h" />
     <ClInclude Include="Source\Engine.h" />
     <ClInclude Include="Source\GameWordmarkImages.h" />
     <ClInclude Include="Source\Redirect.h" />
