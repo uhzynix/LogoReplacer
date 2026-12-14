@@ -53,7 +53,7 @@ namespace Wordmarks
             {L"SlateBrush", L"ScriptStruct", nullptr, Brush}
         };
 
-        bool Discover(Object* Instance)
+        bool FindSymbols(Object* Instance)
         {
             if (!Instance || !Instance->Class)
                 return false;
@@ -78,7 +78,7 @@ namespace Wordmarks
         constexpr int32_t BrushOffset = 0x108;
         constexpr int32_t ResourceOffset = 0x48;
 
-        bool Prepare()
+        bool CheckLayout()
         {
             if (FieldOffset(ImageClass, L"Brush", 0x88) != BrushOffset ||
                 FieldOffset(Brush, L"ResourceObject", 8) != ResourceOffset ||
@@ -155,33 +155,33 @@ namespace Wordmarks
 
     Status Update()
     {
-        static int32_t Cursor = 0;
+        static int32_t NextIndex = 0;
         static int32_t PassEnd = 0;
-        static bool Replaced = false;
-        static bool Ready = false;
+        static bool AnyReplaced = false;
+        static bool SymbolsFound = false;
         const auto Count = ObjectCount();
-        if (Cursor == 0)
+        if (NextIndex == 0)
             PassEnd = Count;
         PassEnd = std::min(PassEnd, Count);
 
-        const auto End = std::min(PassEnd, Cursor + 65536);
-        while (Cursor < End)
+        const auto End = std::min(PassEnd, NextIndex + 65536);
+        while (NextIndex < End)
         {
-            auto Instance = ObjectAt(Cursor++);
-            if (Ready)
-                Replaced |= Replace(Instance);
-            else if (Discover(Instance))
+            auto Instance = ObjectAt(NextIndex++);
+            if (SymbolsFound)
+                AnyReplaced |= Replace(Instance);
+            else if (FindSymbols(Instance))
             {
-                Ready = Prepare();
-                Cursor = 0;
-                return Ready ? Status::Searching : Status::Unsupported;
+                SymbolsFound = CheckLayout();
+                NextIndex = 0;
+                return SymbolsFound ? Status::Searching : Status::Unsupported;
             }
         }
-        if (Cursor >= PassEnd)
+        if (NextIndex >= PassEnd)
         {
-            if (Replaced)
+            if (AnyReplaced)
                 return Status::Complete;
-            Cursor = 0;
+            NextIndex = 0;
         }
         return Status::Searching;
     }

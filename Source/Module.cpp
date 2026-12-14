@@ -8,19 +8,19 @@
 
 namespace
 {
-    std::atomic<bool> Initialized = false;
-    bool Updating = false;
-    bool Stopped = false;
-    bool Started = false;
+    std::atomic<bool> IsInitialized = false;
+    bool IsUpdating = false;
+    bool IsStopped = false;
+    bool RedirectAttempted = false;
 
-    bool Update()
+    bool RunUpdate()
     {
         if (!Engine::IsReady())
             return true;
 
-        if (!Started)
+        if (!RedirectAttempted)
         {
-            Started = true;
+            RedirectAttempted = true;
             Diagnostics::Record(Redirect::Install() ? "Content redirect active" : "Content redirect unavailable");
         }
 
@@ -39,22 +39,22 @@ namespace
 
     void CALLBACK Tick(HWND Window, UINT, UINT_PTR Timer, DWORD)
     {
-        if (Updating || Stopped)
+        if (IsUpdating || IsStopped)
             return;
 
-        Updating = true;
+        IsUpdating = true;
         __try
         {
-            Stopped = !Update();
+            IsStopped = !RunUpdate();
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
-            Stopped = true;
+            IsStopped = true;
             Diagnostics::Record("UI updates stopped after a runtime error");
         }
-        if (Stopped)
+        if (IsStopped)
             KillTimer(Window, Timer);
-        Updating = false;
+        IsUpdating = false;
     }
 
     bool PinModule()
@@ -94,21 +94,21 @@ namespace
             Sleep(100);
         }
         OutputDebugStringW(L"[LogoReplacer] Game window unavailable.\n");
-        Initialized = false;
+        IsInitialized = false;
         return 1;
     }
 }
 
 extern "C" __declspec(dllexport) BOOL WINAPI InitializeLogoReplacer(HMODULE GameImage)
 {
-    if (Initialized.exchange(true))
+    if (IsInitialized.exchange(true))
         return TRUE;
 
     if (Engine::SelectImage(GameImage ? GameImage : GetModuleHandleW(nullptr)) &&
         PinModule() && SetTimer(nullptr, 0, 50, Tick))
         return TRUE;
 
-    Initialized = false;
+    IsInitialized = false;
     return FALSE;
 }
 
@@ -120,11 +120,11 @@ BOOL WINAPI DllMain(HMODULE, DWORD Reason, LPVOID)
     if (!PinModule())
         return FALSE;
 
-    Initialized = true;
+    IsInitialized = true;
     auto Worker = CreateThread(nullptr, 0, StartWindowTimer, nullptr, 0, nullptr);
     if (!Worker)
     {
-        Initialized = false;
+        IsInitialized = false;
         return TRUE;
     }
     CloseHandle(Worker);

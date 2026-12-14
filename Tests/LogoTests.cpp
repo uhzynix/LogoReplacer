@@ -15,9 +15,11 @@ int main()
         L"http://127.0.0.1:3551/content/api/pages/fortnite-game?q=1");
     assert(Resolve(L"https://ol.epicgames.net:443/fortnite/api/v2/versioncheck/Windows") ==
         L"http://127.0.0.1:3551/fortnite/api/v2/versioncheck/Windows");
-    assert(Resolve(L"https://ol.epicgames.com/account/api/oauth/token").empty());
+    assert(Resolve(L"https://ol.epicgames.com/account/api/oauth/token") ==
+        L"http://127.0.0.1:3551/account/api/oauth/token");
     assert(Resolve(L"https://fakeol.epicgames.com/content/api/pages").empty());
-    assert(Resolve(L"https://ol.epicgames.com/content/api/pages2").empty());
+    assert(Resolve(L"https://ol.epicgames.com/content/api/pages2") ==
+        L"http://127.0.0.1:3551/content/api/pages2");
     assert(Resolve(L"https://ol.epicgames.com/content/api/pages/../account").empty());
     assert(Resolve(L"https://user@ol.epicgames.com/content/api/pages").empty());
     assert(Resolve(L"http://127.0.0.1:3551/content/api/pages").empty());
